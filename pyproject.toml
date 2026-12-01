@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pebrief"
+version = "1.0.0"
+description = "Windows CLI that extracts pestats-style PE triage JSON for AI-assisted static analysis."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "pebrief" }]
+keywords = ["pe", "malware", "triage", "capa", "floss", "detect-it-easy"]
+dependencies = [
+  "pefile>=2023.2.7",
+  "signify>=0.6.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pyinstaller>=6.0"]
+
+[project.scripts]
+pebrief = "pebrief.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pebrief*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
