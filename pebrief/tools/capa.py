@@ -13,10 +13,10 @@ def run_capa(
     timeout: int,
     rules: Path | None = None,
 ) -> ToolResult:
-    command = [str(capa), "-q", "-j", "--color", "never"]
+    command = [str(capa), "-j"]
     if rules is not None:
         command.extend(["-r", str(rules)])
-    command.extend(["--", str(sample)])
+    command.append(str(sample))
     result = run_json_command("capa", command, timeout=timeout)
     if result.raw is None:
         return result

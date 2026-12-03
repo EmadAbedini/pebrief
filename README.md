@@ -1,6 +1,6 @@
 # pebrief
 
-**pebrief** is a Windows CLI for **static Portable Executable (PE) triage**. It combines built-in PE parsing with optional [FLOSS](https://github.com/mandiant/flare-floss), [Detect-It-Easy](https://github.com/horsicq/Detect-It-Easy), and [capa](https://github.com/mandiant/capa) to produce a structured, compact JSON report.
+**pebrief** is a Windows CLI for **static Portable Executable (PE) triage**. It combines built-in PE parsing with optional [FLOSS](https://github.com/mandiant/flare-floss), [Detect-It-Easy](https://github.com/horsicq/Detect-It-Easy), and [capa](https://github.com/mandiant/capa) to produce one structured JSON report.
 
 The report is designed for malware analysts, DFIR analysts, and reverse engineers. It can be reviewed manually, integrated into other tools, or provided to an AI chatbot for evidence-based first-pass analysis.
 
@@ -14,7 +14,7 @@ pebrief does not execute the sample as a Windows process and does not run an AI 
 - **Toolchain detection:** compiler, linker, packer, and protector indicators from multiple sources.
 - **Capability analysis:** capa capabilities, ATT&CK, and MBC mappings.
 - **Findings:** consolidated, severity-sorted triage hints with supporting details.
-- **Compact JSON:** summarized tool output instead of multi-megabyte raw reports.
+- **Full tool JSON:** FLOSS, Detect-It-Easy, and capa results are included complete, not truncated.
 - **AI-assisted workflow:** includes instructions for evidence-bound analysis without requiring an AI API.
 
 ## How it works
@@ -61,11 +61,11 @@ Save JSON to a file:
 python -m pebrief analyze C:\samples\unknown.exe -o report.json
 ```
 
-That is the whole workflow. Paste `report.json` into a chatbot, or open it in an editor.
+That is the whole workflow. Open `report.json` in an editor, or paste it into a chatbot. The file can be large because FLOSS, DIE, and capa JSON are stored in full.
 
 ## JSON report
 
-The report includes file identity and hashes, PE headers and sections, imports and exports, resources, TLS, Authenticode, overlay, compacted FLOSS / DIE / capa results, findings, and `ai_instructions` for evidence-bound AI review.
+The report includes PE metadata plus the full JSON from FLOSS (`floss -j`), Detect-It-Easy (`diec -b -j`), and capa (`capa -j -r <capa-rules>`). Those three fields are the tool output as-is. The file also has `findings` and `ai_instructions` for review.
 
 `findings` are triage hints, not a malware verdict.
 

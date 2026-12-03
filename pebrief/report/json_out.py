@@ -20,8 +20,11 @@ def report_json(bundle: dict[str, Any]) -> dict[str, Any]:
     pe = bundle.get("pe") or {}
     tools = bundle.get("tools") or {}
     resources = pe.get("resources") or {}
-    floss = (tools.get("floss") or {}).get("summary")
-    die = (tools.get("die") or {}).get("summary")
+    floss = (tools.get("floss") or {}).get("raw")
+    die = (tools.get("die") or {}).get("raw")
+    capa = (tools.get("capa") or {}).get("raw")
+    floss_summary = (tools.get("floss") or {}).get("summary")
+    die_summary = (tools.get("die") or {}).get("summary")
     return {
         "filename": pe.get("filename"),
         "file_size_bytes": pe.get("file_size_bytes"),
@@ -40,7 +43,7 @@ def report_json(bundle: dict[str, Any]) -> dict[str, Any]:
         "bound_imports": pe.get("bound_imports") or [],
         "export_module": pe.get("export_module"),
         "dotnet": pe.get("dotnet"),
-        "toolchain": _toolchain(pe, floss, die),
+        "toolchain": _toolchain(pe, floss_summary, die_summary),
         "import_summary": pe.get("import_summary"),
         "suspicious_apis": pe.get("suspicious_apis") or {},
         "resources": {
@@ -56,7 +59,7 @@ def report_json(bundle: dict[str, Any]) -> dict[str, Any]:
         "findings": bundle.get("findings") or [],
         "die": die,
         "floss": floss,
-        "capa": (tools.get("capa") or {}).get("summary"),
+        "capa": capa,
         "tool_status": {
             name: {
                 "available": payload.get("available"),

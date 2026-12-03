@@ -89,7 +89,11 @@ def test_report_json_is_pestats_shaped():
             "tls": {"present": False, "callback_count": 0, "callbacks": []},
             "signature": {"present": False, "status": "not_signed"},
         },
-        "tools": {},
+        "tools": {
+            "floss": {"raw": {"strings": {"static_strings": [{"string": "keep-me"}]}}},
+            "die": {"raw": {"detects": [{"name": "UPX"}]}},
+            "capa": {"raw": {"rules": {"example": {}}}},
+        },
         "findings": [],
     }
     report = report_json(bundle)
@@ -109,3 +113,6 @@ def test_report_json_is_pestats_shaped():
         assert key in report
     assert report["filename"] == "sample.exe"
     assert report["imports"]["KERNEL32.dll"] == ["CreateFileA"]
+    assert report["floss"]["strings"]["static_strings"][0]["string"] == "keep-me"
+    assert report["die"]["detects"][0]["name"] == "UPX"
+    assert "example" in report["capa"]["rules"]

@@ -25,8 +25,6 @@ def analyze_sample(
     locator: ToolLocator,
     tools: set[str] | None = None,
     timeout: int = 240,
-    emulate_floss: bool = True,
-    die_deep: bool = True,
     progress: ProgressCb | None = None,
 ) -> dict[str, Any]:
     sample = sample.resolve()
@@ -44,14 +42,14 @@ def analyze_sample(
             floss = locator.floss()
             if floss:
                 log(f"[+] Starting FLOSS ({floss})")
-                jobs[pool.submit(run_floss, floss, sample, timeout, 5, emulate_floss)] = "floss"
+                jobs[pool.submit(run_floss, floss, sample, timeout)] = "floss"
             else:
                 log("[!] FLOSS not found — using built-in strings")
         if "die" in wanted:
             diec = locator.diec()
             if diec:
                 log(f"[+] Starting Detect-It-Easy ({diec})")
-                jobs[pool.submit(run_die, diec, sample, min(timeout, 90), die_deep)] = "die"
+                jobs[pool.submit(run_die, diec, sample, timeout)] = "die"
             else:
                 log("[!] diec.exe not found")
         if "capa" in wanted:

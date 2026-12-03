@@ -7,20 +7,12 @@ from pebrief.tools.runner import ToolResult, run_json_command
 from pebrief.util import as_list, unique
 
 
-def run_die(diec: Path, sample: Path, timeout: int, deep: bool = True) -> ToolResult:
-    command = [str(diec), "-j", "-u"]
-    if deep:
-        command.append("-d")
-    command.append(str(sample))
+def run_die(diec: Path, sample: Path, timeout: int) -> ToolResult:
+    command = [str(diec), "-b", "-j", str(sample)]
     result = run_json_command("die", command, timeout=timeout)
     if result.raw is None:
         return result
     result.summary = compact_die(result.raw)
-    entropy = run_json_command("die-entropy", [str(diec), "-e", "-j", str(sample)], timeout=min(timeout, 60))
-    if entropy.raw is not None:
-        result.summary["entropy"] = compact_die_entropy(entropy.raw)
-        if isinstance(result.raw, dict):
-            result.raw = {"detect": result.raw, "entropy": entropy.raw}
     return result
 
 
@@ -71,17 +63,6 @@ def compact_die(raw: Any) -> dict[str, Any]:
             or "upx" in str(item.get("string") or "").lower()
             for item in detects
         ),
-    }
-
-
-def compact_die_entropy(raw: Any) -> dict[str, Any]:
-    payload = raw[0] if isinstance(raw, list) and raw else raw
-    if not isinstance(payload, dict):
-        return {"raw": payload}
-    return {
-        "status": payload.get("status"),
-        "total": payload.get("total"),
-        "records": payload.get("records"),
     }
 
 

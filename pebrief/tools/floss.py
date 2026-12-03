@@ -8,31 +8,12 @@ from pebrief.tools.runner import ToolResult, run_json_command
 from pebrief.util import clip, unique
 
 
-def run_floss(
-    floss: Path,
-    sample: Path,
-    timeout: int,
-    min_length: int = 5,
-    emulate: bool = True,
-    max_decoded: int = 200,
-) -> ToolResult:
-    command = [
-        str(floss),
-        "-q",
-        "-j",
-        "-n",
-        str(min_length),
-        "--color",
-        "never",
-        "--disable-progress",
-    ]
-    if not emulate:
-        command.extend(["--only", "static"])
-    command.append(str(sample))
+def run_floss(floss: Path, sample: Path, timeout: int) -> ToolResult:
+    command = [str(floss), "-j", str(sample)]
     result = run_json_command("floss", command, timeout=timeout)
     if result.raw is None:
         return result
-    result.summary = compact_floss(result.raw, max_decoded=max_decoded)
+    result.summary = compact_floss(result.raw)
     return result
 
 
