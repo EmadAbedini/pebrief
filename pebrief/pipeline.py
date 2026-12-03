@@ -92,34 +92,13 @@ def analyze_sample(
     }
 
 
-def write_json(bundle: dict[str, Any], path: Path, keep_raw: bool = False) -> dict[str, Path]:
+def write_json(bundle: dict[str, Any], path: Path) -> dict[str, Path]:
     from pebrief.report.json_out import report_json
 
-    path = path.resolve()
-    if path.suffix.lower() == ".json":
-        json_path = path
-        json_path.parent.mkdir(parents=True, exist_ok=True)
-        raw_dir = json_path.parent / "raw"
-    else:
-        path.mkdir(parents=True, exist_ok=True)
-        json_path = path / "report.json"
-        raw_dir = path / "raw"
-
-    payload = json.dumps(report_json(bundle), indent=2, ensure_ascii=False, default=str)
-    json_path.write_text(payload, encoding="utf-8")
-    written = {"json": json_path}
-    if keep_raw:
-        raw_dir.mkdir(parents=True, exist_ok=True)
-        (raw_dir / "pe.json").write_text(
-            json.dumps(bundle.get("pe"), indent=2, ensure_ascii=False, default=str),
-            encoding="utf-8",
-        )
-        for name, tool_payload in (bundle.get("tools") or {}).items():
-            raw = tool_payload.get("raw")
-            if raw is not None:
-                (raw_dir / f"{name}.json").write_text(
-                    json.dumps(raw, indent=2, ensure_ascii=False, default=str),
-                    encoding="utf-8",
-                )
-        written["raw"] = raw_dir
-    return written
+    json_path = path.resolve()
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    json_path.write_text(
+        json.dumps(report_json(bundle), indent=2, ensure_ascii=False, default=str),
+        encoding="utf-8",
+    )
+    return {"json": json_path}

@@ -6,12 +6,11 @@ import sys
 from pathlib import Path
 
 from pebrief import __version__
-from pebrief.paths import default_tools_dir
 from pebrief.pipeline import analyze_sample, write_json
 from pebrief.report.json_out import report_json
 from pebrief.tools.locator import ToolLocator
 from pebrief.tools.setup import doctor, setup_tools
-from pebrief.util import eprint, is_windows
+from pebrief.util import eprint
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pebrief",
-        description="Static PE triage CLI. Prints pestats-style JSON for AI / tooling.",
+        description="Analyze a Windows PE file and write compact JSON.",
     )
     parser.add_argument("--version", action="version", version=f"pebrief {__version__}")
     sub = parser.add_subparsers(dest="command")
@@ -47,34 +46,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "-o",
         "--output",
         type=Path,
-        help="Write JSON to this file (or report.json inside a directory)",
+        help="Save JSON to this file",
     )
-    analyze.add_argument("--clipboard", action="store_true", help="Copy the JSON to the Windows clipboard")
-    analyze.add_argument("--timeout", type=int, default=240, help="Per-tool timeout in seconds")
-    analyze.add_argument("--tools-dir", type=Path, help="Directory that contains floss/capa/diec")
-    analyze.add_argument("--floss", type=Path, help="Path to floss.exe")
-    analyze.add_argument("--diec", type=Path, help="Path to diec.exe")
-    analyze.add_argument("--capa", type=Path, help="Path to capa.exe")
-    analyze.add_argument("--capa-rules", type=Path, help="Path to capa-rules directory")
-    analyze.add_argument("--no-floss", action="store_true", help="Skip FLOSS")
-    analyze.add_argument("--no-die", action="store_true", help="Skip Detect-It-Easy")
-    analyze.add_argument("--no-capa", action="store_true", help="Skip capa")
-    analyze.add_argument("--no-emulate", action="store_true", help="FLOSS static strings only (faster)")
-    analyze.add_argument("--fast", action="store_true", help="Skip FLOSS emulation and use a shorter timeout")
-    analyze.add_argument("--raw", action="store_true", help="Also write raw tool JSON next to -o")
     analyze.set_defaults(func=cmd_analyze)
 
     setup = sub.add_parser("setup", help="Download FLOSS, capa, capa-rules, and Detect-It-Easy")
-    setup.add_argument("--tools-dir", type=Path, default=None, help="Install tools here instead of %%LOCALAPPDATA%%\\pebrief\\tools")
-    setup.add_argument("--force", action="store_true", help="Re-download even if tools already exist")
     setup.set_defaults(func=cmd_setup)
 
     doc = sub.add_parser("doctor", help="Check that Python deps and external tools are available")
-    doc.add_argument("--tools-dir", type=Path, help="Directory that contains floss/capa/diec")
-    doc.add_argument("--floss", type=Path, help="Path to floss.exe")
-    doc.add_argument("--diec", type=Path, help="Path to diec.exe")
-    doc.add_argument("--capa", type=Path, help="Path to capa.exe")
-    doc.add_argument("--capa-rules", type=Path, help="Path to capa-rules directory")
     doc.set_defaults(func=cmd_doctor)
 
     return parser
@@ -86,49 +65,25 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         eprint(f"error: file not found: {sample}")
         return 2
 
-    locator = _locator(args)
-    wanted = {"pe"}
-    if not args.no_floss:
-        wanted.add("floss")
-    if not args.no_die:
-        wanted.add("die")
-    if not args.no_capa:
-        wanted.add("capa")
-    timeout = 90 if args.fast else args.timeout
-    emulate = not (args.no_emulate or args.fast)
-
-    bundle = analyze_sample(
-        sample=sample,
-        locator=locator,
-        tools=wanted,
-        timeout=timeout,
-        emulate_floss=emulate,
-    )
+    bundle = analyze_sample(sample=sample, locator=ToolLocator())
     payload = report_json(bundle)
     text = json.dumps(payload, indent=2, ensure_ascii=False, default=str)
 
     if args.output:
-        written = write_json(bundle, args.output, keep_raw=args.raw)
+        written = write_json(bundle, args.output)
         eprint(f"[+] JSON: {written['json']}")
-        if args.raw:
-            eprint(f"[+] Raw:  {written.get('raw')}")
     else:
         print(text)
-
-    if args.clipboard:
-        _copy_clipboard(text)
-        eprint("[+] Copied JSON to clipboard")
     return 0
 
 
-def cmd_setup(args: argparse.Namespace) -> int:
-    target = setup_tools(args.tools_dir, force=args.force)
+def cmd_setup(_args: argparse.Namespace) -> int:
+    target = setup_tools()
     eprint(f"[+] Tools installed under {target}")
-    locator = ToolLocator(tools_dir=args.tools_dir or default_tools_dir())
-    return doctor(locator)
+    return doctor(ToolLocator())
 
 
-def cmd_doctor(args: argparse.Namespace) -> int:
+def cmd_doctor(_args: argparse.Namespace) -> int:
     eprint("pebrief doctor")
     try:
         import pefile  # noqa: F401
@@ -142,40 +97,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         eprint("  signify      OK")
     except ImportError:
         eprint("  signify      MISSING  pip install signify")
-    locator = _locator(args)
-    return doctor(locator)
-
-
-def _locator(args: argparse.Namespace) -> ToolLocator:
-    return ToolLocator(
-        tools_dir=getattr(args, "tools_dir", None),
-        floss=getattr(args, "floss", None),
-        diec=getattr(args, "diec", None),
-        capa=getattr(args, "capa", None),
-        capa_rules=getattr(args, "capa_rules", None),
-    )
-
-
-def _copy_clipboard(text: str) -> None:
-    if is_windows():
-        import subprocess
-
-        completed = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", "Set-Clipboard -Value $input"],
-            input=text,
-            text=True,
-            encoding="utf-8",
-            check=False,
-        )
-        if completed.returncode != 0:
-            subprocess.run("clip", input=text.encode("utf-16le"), check=False)
-        return
-    try:
-        import subprocess
-
-        subprocess.run(["xclip", "-selection", "clipboard"], input=text.encode("utf-8"), check=False)
-    except Exception as exc:
-        raise RuntimeError(f"clipboard copy failed: {exc}") from exc
+    return doctor(ToolLocator())
 
 
 if __name__ == "__main__":

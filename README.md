@@ -1,112 +1,83 @@
 # pebrief
 
-Windows CLI for **static PE triage**. It parses a PE file, runs FLOSS, Detect-It-Easy, and capa when they are available, and prints compact JSON meant to be pasted into an AI chatbot for analysis.
+**pebrief** is a Windows CLI for **static Portable Executable (PE) triage**. It combines built-in PE parsing with optional [FLOSS](https://github.com/mandiant/flare-floss), [Detect-It-Easy](https://github.com/horsicq/Detect-It-Easy), and [capa](https://github.com/mandiant/capa) to produce a structured, compact JSON report.
 
-There is no GUI. Samples are never executed.
+The report is designed for malware analysts, DFIR analysts, and reverse engineers. It can be reviewed manually, integrated into other tools, or provided to an AI chatbot for evidence-based first-pass analysis.
 
-Inspired by [pestats](https://github.com/as0ni/pestats), pebrief keeps the same core JSON shape and adds identity, toolchain, DIE/FLOSS/capa summaries, and ranked findings.
+pebrief does not execute the sample as a Windows process and does not run an AI model.
 
-## What it extracts
+## Features
 
-| Source | Output |
-| --- | --- |
-| Built-in parser (`pefile` + `signify`) | Hashes, imphash, headers, Rich header, sections and entropy, IAT / delay-load / exports, version info, resources, manifest, PDB, TLS callbacks, overlay (excluding Authenticode), Authenticode signature, anomalies, grouped suspicious APIs |
-| [FLOSS](https://github.com/mandiant/flare-floss) | Static strings plus stack / tight / decoded strings |
-| [Detect-It-Easy](https://github.com/horsicq/Detect-It-Easy) (`diec`) | Compiler, linker, packer, protector, entropy |
-| [capa](https://github.com/mandiant/capa) + [capa-rules](https://github.com/mandiant/capa-rules) | Capabilities, ATT&CK, MBC |
+- **PE metadata:** hashes, headers, sections, imports, exports, resources, version information, TLS, Authenticode, and debug data.
+- **Identity analysis:** compares file metadata, export names, and PDB paths.
+- **String analysis:** built-in ASCII / UTF-16LE classification and FLOSS extraction of static, stack, tight, and decoded strings.
+- **Toolchain detection:** compiler, linker, packer, and protector indicators from multiple sources.
+- **Capability analysis:** capa capabilities, ATT&CK, and MBC mappings.
+- **Findings:** consolidated, severity-sorted triage hints with supporting details.
+- **Compact JSON:** summarized tool output instead of multi-megabyte raw reports.
+- **AI-assisted workflow:** includes instructions for evidence-bound analysis without requiring an AI API.
 
-Stdout is pestats-shaped JSON (filename, hashes, headers, sections, imports, exports, version_info, overlay, tls, signature) plus extra triage fields. FLOSS, DIE, and capa are included as summaries, not as multi-megabyte raw dumps.
+## How it works
+
+The built-in parser always runs. If FLOSS, DIE, or capa are installed, pebrief runs them automatically as subprocesses against the file on disk. These tools do not execute the sample as a native Windows process.
+
+FLOSS may emulate selected functions using its own CPU emulator to recover additional strings. This is **not sandbox detonation** and does not demonstrate the sample's runtime behavior.
 
 ## Requirements
 
 - Windows
 - Python 3.10+
-- Optional external tools: FLOSS v3.2.0, capa v10.0.0, capa-rules v10.0.0, DIE-engine 4.0.0 (`diec`)
+- Python packages: `pefile`, `signify`
 
-The parser still runs if the external tools are missing.
+Optional external tools (installed by `setup`):
 
-## Install
+| Tool | Version |
+|---|---:|
+| [FLOSS](https://github.com/mandiant/flare-floss) | 3.2.0 |
+| [Detect-It-Easy](https://github.com/horsicq/Detect-It-Easy) | 4.0.0 |
+| [capa](https://github.com/mandiant/capa) | 10.0.0 |
+| [capa-rules](https://github.com/mandiant/capa-rules) | 10.0.0 |
+
+## Installation
 
 ```powershell
 python -m pip install -e .
 python -m pebrief setup
-python -m pebrief doctor
 ```
 
-`setup` downloads the pinned tool releases into `%LOCALAPPDATA%\pebrief\tools`.
-
-If you already have the binaries:
-
-```powershell
-python -m pebrief doctor --tools-dir D:\tools
-python -m pebrief analyze sample.exe --floss D:\tools\floss.exe --capa D:\tools\capa.exe --diec D:\tools\diec.exe --capa-rules D:\tools\capa-rules
-```
-
-Environment overrides:
-
-- `PEBRIEF_TOOLS_DIR`
-- `PEBRIEF_CAPA_RULES`
-
-Optional standalone exe (does not bundle FLOSS/capa/DIE):
-
-```powershell
-.\scripts\build-exe.ps1
-.\dist\pebrief.exe setup
-```
+Tools are installed under `%LOCALAPPDATA%\pebrief\tools`. `setup` is the only step that needs network access.
 
 ## Usage
 
+Print JSON:
+
 ```powershell
 python -m pebrief analyze C:\samples\unknown.exe
-python -m pebrief C:\samples\unknown.exe -o report.json
-python -m pebrief analyze unknown.exe --fast
-python -m pebrief analyze unknown.exe --no-floss --no-capa
-python -m pebrief analyze unknown.exe --clipboard
-python -m pebrief analyze unknown.exe -o out --raw
 ```
 
-`analyze` is implied if the first argument is a file path.
+Save JSON to a file:
 
-| Flag | Effect |
-| --- | --- |
-| `-o` | Write JSON to a file, or `report.json` inside a directory |
-| `--clipboard` | Copy JSON to the Windows clipboard |
-| `--fast` | Skip FLOSS emulation and use a shorter timeout |
-| `--no-emulate` | FLOSS static strings only |
-| `--raw` | Also write raw tool JSON next to `-o` |
-| `--timeout` | Per-tool timeout in seconds (default 240) |
-
-## JSON fields
-
-Core pestats keys: `filename`, `file_size_bytes`, `hashes`, `headers`, `sections`, `imports`, `exports`, `version_info`, `overlay`, `tls`, `signature`.
-
-Extra triage keys: `identity`, `imphash`, `delay_imports`, `bound_imports`, `dotnet`, `toolchain`, `import_summary`, `suspicious_apis`, `resources`, `debug`, `rich_header`, `packer_hints`, `snapshot`, `findings`, `die`, `floss`, `capa`, `tool_status`, `ai_instructions`.
-
-Paste the JSON into a chatbot as-is. `ai_instructions` already tells the model to stay on the evidence, avoid inventing IOCs, and treat certificate URLs / MinGW TLS / relocation `VirtualProtect` as non-malicious by themselves.
-
-## Layout
-
-```
-pebrief/
-  cli.py            entry point
-  pipeline.py       PE parse + parallel tool runs
-  findings.py       ranked findings
-  pe/analyze.py     PE parser
-  pe/catalog.py     API / packer catalogs
-  tools/            FLOSS, DIE, capa wrappers and setup
-  report/json_out.py
-tests/
-scripts/build-exe.ps1
+```powershell
+python -m pebrief analyze C:\samples\unknown.exe -o report.json
 ```
 
-External tools are subprocesses. They are not imported as Python libraries.
+That is the whole workflow. Paste `report.json` into a chatbot, or open it in an editor.
+
+## JSON report
+
+The report includes file identity and hashes, PE headers and sections, imports and exports, resources, TLS, Authenticode, overlay, compacted FLOSS / DIE / capa results, findings, and `ai_instructions` for evidence-bound AI review.
+
+`findings` are triage hints, not a malware verdict.
 
 ## Limitations
 
-- Packed samples can starve capa and FLOSS; the JSON flags that case.
-- There is no dynamic analysis or sandboxing.
-- Analyze only files you are authorized to inspect.
+- No dynamic analysis, debugger, or sandbox detonation.
+- FLOSS emulation does not demonstrate actual runtime behavior.
+- Packed samples may limit FLOSS and capa results.
+- Packer and compiler identification is heuristic.
+
+Static analysis alone cannot establish whether a file is malicious.
 
 ## License
 
-MIT. FLOSS, capa, capa-rules, and Detect-It-Easy remain under their own licenses.
+MIT. External tools retain their respective licenses.
